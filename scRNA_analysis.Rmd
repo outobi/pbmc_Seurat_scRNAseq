@@ -2,7 +2,10 @@
 title: "Single-Cell RNA-seq Analysis with Seurat V5"
 author: "Fei Wang"
 date: "`r Sys.Date()`"
-output: 
+output:
+  pdf_document:
+    toc: true
+    toc_depth: '3'
   html_document:
     toc: true
     toc_float: true
@@ -18,7 +21,9 @@ knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE, fig.width =
 
 # Introduction
 
-This document demonstrates a complete single-cell RNA-seq analysis workflow using the PBMC dataset with Seurat V5. The analysis includes:
+This document is an annotated reproduction of the [official Seurat PBMC3K guided clustering tutorial](https://satijalab.org/seurat/articles/pbmc3k_tutorial). The core code follows the established Seurat tutorial workflow; the additional educational comments, explicit input/output descriptions, and expanded visualizations are included to support learning and reproducibility. This document does not present the tutorial-derived workflow as an independently developed or novel pipeline.
+
+The analysis includes:
 
 - Data loading and preprocessing
 - Quality control and filtering
@@ -53,7 +58,7 @@ We load the 10X Genomics data using the `Read10X` function.
 #   - Dimensions: 32738 genes (rows) × 2700 cells (columns)
 #   - Data type: Integer counts (non-negative)
 
-pbmc.data <- Read10X(data.dir = "/Users/outobi/Documents/Learn bioinformatics /scRNA by Seurat V5/filtered_gene_bc_matrices/hg19/")
+pbmc.data <- Read10X(data.dir = "/Users/outobi/Documents/Learn bioinformatics /scRNA by Seurat V5/scRNAseq pmbc3k/hg19/")
 ```
 
 ## Initialize the Seurat Object

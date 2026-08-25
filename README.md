@@ -1,6 +1,8 @@
-# Single-Cell RNA-seq Analysis with Seurat V5
+# Annotated PBMC3K Analysis with Seurat V5
 
-A comprehensive single-cell RNA sequencing analysis workflow using the PBMC3k dataset and Seurat V5. This project demonstrates best practices for quality control, normalization, clustering, visualization, and cell type annotation of scRNA-seq data. I make a end-to-end detailed and comprehensive comments on each step. 
+This repository reproduces and annotates the [official Seurat PBMC3K guided clustering tutorial](https://satijalab.org/seurat/articles/pbmc3k_tutorial), with additional explanations, visualizations, and extensions for learning and reproducibility.
+
+The core analysis follows the tutorial's established workflow rather than presenting an independently developed or novel pipeline. The added value of this repository is its detailed educational commentary, explicit descriptions of inputs and outputs, expanded visualizations, and reproducible organization.
 
 ## 📊 Project Overview
 
@@ -209,7 +211,7 @@ For questions or feedback, please open an issue on GitHub.
   - Butler, et al., *Nature Biotechnology* 2018 [Seurat v2]
   - Satija*, Farrell*, et al., *Nature Biotechnology* 2015 [Seurat v1]
 - **PBMC Dataset:** 10X Genomics
-- **Tutorial inspiration:** Seurat vignettes and documentation
+- **Core workflow:** [Official Seurat PBMC3K guided clustering tutorial](https://satijalab.org/seurat/articles/pbmc3k_tutorial). The repository reproduces and annotates this tutorial; it does not claim independent development of the core pipeline.
 
 ## 📖 References
 
@@ -224,8 +226,6 @@ For questions or feedback, please open an issue on GitHub.
 5. Satija R, Farrell JA, Gennert D, Schier AF, Regev A. Spatial reconstruction of single-cell gene expression data. *Nature Biotechnology* 33, 495-502 (2015). https://doi.org/10.1038/nbt.3192
 
 6. 10X Genomics PBMC Dataset: https://support.10xgenomics.com/single-cell-gene-expression/datasets
-
-
 ---
 
 ⭐ If you find this analysis helpful, please consider giving it a star!

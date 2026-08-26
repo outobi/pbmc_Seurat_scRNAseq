@@ -720,6 +720,194 @@ Lower-confidence cells may represent transitional states, closely related subtyp
 
 # 9. Harmonize Cell-type Label Ontologies
 
+# 9. Harmonize Cell-type Label Ontologies
+
+The manual PBMC3K annotations and the external reference use different naming systems and levels of resolution. Directly comparing their original names would incorrectly count biologically compatible labels, such as `CD14+ Mono` and `CD14 Mono`, as disagreements.
+
+For comparison, both annotation systems are mapped to a shared set of broad cell classes. This harmonization is an analytical mapping defined for this workflow, not a claim that the original reference labels are interchangeable.
+
+## 9.1 Define the Manual-label Mapping
+
+```{r define-manual-ontology-mapping}
+manual.mapping <- c(
+  "B" = "B",
+  "Naive CD4 T" = "CD4 T",
+  "Memory CD4 T" = "CD4 T",
+  "CD8 T" = "CD8 T",
+  "CD14+ Mono" = "Mono",
+  "FCGR3A+ Mono" = "Mono",
+  "NK" = "NK",
+  "DC" = "DC",
+  "Platelet" = "Platelet"
+)
+```
+
+## 9.2 Define the Transferred-label Mapping
+
+```{r define-transferred-ontology-mapping}
+# Level 2 is used because it distinguishes Platelet from the
+# heterogeneous "other" category present at reference level 1
+transferred.mapping <- c(
+  "B intermediate" = "B",
+  "B memory" = "B",
+  "B naive" = "B",
+  "Plasmablast" = "B",
+
+  "CD4 Naive" = "CD4 T",
+  "CD4 Proliferating" = "CD4 T",
+  "CD4 TCM" = "CD4 T",
+  "CD4 TEM" = "CD4 T",
+  "Treg" = "CD4 T",
+
+  "CD8 Naive" = "CD8 T",
+  "CD8 Proliferating" = "CD8 T",
+  "CD8 TCM" = "CD8 T",
+  "CD8 TEM" = "CD8 T",
+
+  "CD14 Mono" = "Mono",
+  "CD16 Mono" = "Mono",
+
+  "NK" = "NK",
+  "NK Proliferating" = "NK",
+  "NK_CD56bright" = "NK",
+
+  "cDC2" = "DC",
+  "pDC" = "DC",
+
+  "Platelet" = "Platelet",
+
+  # These reference populations do not have direct manual PBMC3K labels
+  "MAIT" = "Other T",
+  "dnT" = "Other T",
+  "HSPC" = "Other"
+)
+```
+
+## 9.3 Validate and Apply the Mappings
+
+```{r apply-ontology-mappings}
+observed.manual.labels <- unique(
+  as.character(pbmc.query$manual_celltype)
+)
+
+observed.transferred.labels <- unique(
+  as.character(pbmc.query$predicted.celltype.l2)
+)
+
+unmapped.manual.labels <- setdiff(
+  observed.manual.labels,
+  names(manual.mapping)
+)
+
+unmapped.transferred.labels <- setdiff(
+  observed.transferred.labels,
+  names(transferred.mapping)
+)
+
+if (length(unmapped.manual.labels) > 0) {
+  stop(
+    "Unmapped manual labels: ",
+    paste(unmapped.manual.labels, collapse = ", ")
+  )
+}
+
+if (length(unmapped.transferred.labels) > 0) {
+  stop(
+    "Unmapped transferred labels: ",
+    paste(unmapped.transferred.labels, collapse = ", ")
+  )
+}
+
+pbmc.query$manual_harmonized <- unname(
+  manual.mapping[
+    as.character(pbmc.query$manual_celltype)
+  ]
+)
+
+pbmc.query$transferred_harmonized <- unname(
+  transferred.mapping[
+    as.character(pbmc.query$predicted.celltype.l2)
+  ]
+)
+
+harmonized.levels <- c(
+  "B",
+  "CD4 T",
+  "CD8 T",
+  "Mono",
+  "NK",
+  "DC",
+  "Platelet",
+  "Other T",
+  "Other"
+)
+
+pbmc.query$manual_harmonized <- factor(
+  pbmc.query$manual_harmonized,
+  levels = harmonized.levels
+)
+
+pbmc.query$transferred_harmonized <- factor(
+  pbmc.query$transferred_harmonized,
+  levels = harmonized.levels
+)
+```
+
+## 9.4 Document the Harmonization
+
+```{r document-ontology-mappings}
+manual.mapping.table <- data.frame(
+  AnnotationSource = "Manual PBMC3K",
+  OriginalLabel = names(manual.mapping),
+  HarmonizedLabel = unname(manual.mapping),
+  row.names = NULL
+)
+
+transferred.mapping.table <- data.frame(
+  AnnotationSource = "Transferred reference L2",
+  OriginalLabel = names(transferred.mapping),
+  HarmonizedLabel = unname(transferred.mapping),
+  row.names = NULL
+)
+
+ontology.mapping.table <- bind_rows(
+  manual.mapping.table,
+  transferred.mapping.table
+)
+
+ontology.mapping.table
+```
+
+```{r summarize-harmonized-labels}
+manual.harmonized.counts <- as.data.frame(
+  table(pbmc.query$manual_harmonized)
+)
+
+colnames(manual.harmonized.counts) <- c(
+  "HarmonizedLabel",
+  "ManualCells"
+)
+
+transferred.harmonized.counts <- as.data.frame(
+  table(pbmc.query$transferred_harmonized)
+)
+
+colnames(transferred.harmonized.counts) <- c(
+  "HarmonizedLabel",
+  "TransferredCells"
+)
+
+harmonization.summary <- full_join(
+  manual.harmonized.counts,
+  transferred.harmonized.counts,
+  by = "HarmonizedLabel"
+)
+
+harmonization.summary
+```
+
+`Other T` and `Other` have no corresponding categories in the original manual PBMC3K annotation scheme. They are retained explicitly so that reference-specific predictions remain visible rather than being forced into an unrelated manual category.
+
 # 10. Compare Manual and Transferred Labels
 
 # 11. Benchmark Annotation Concordance

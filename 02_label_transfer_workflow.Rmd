@@ -909,6 +909,191 @@ harmonization.summary
 `Other T` and `Other` have no corresponding categories in the original manual PBMC3K annotation scheme. They are retained explicitly so that reference-specific predictions remain visible rather than being forced into an unrelated manual category.
 
 # 10. Compare Manual and Transferred Labels
+# 10. Compare Manual and Transferred Labels
+
+The manual labels were assigned to entire unsupervised clusters, whereas reference-based labels were predicted for individual cells. Concordance therefore measures agreement between two annotation strategies; it is not an accuracy measurement against ground truth.
+
+## 10.1 Classify Cells as Concordant or Discordant
+
+```{r classify-annotation-concordance}
+pbmc.query$annotation_concordance <- ifelse(
+  as.character(pbmc.query$manual_harmonized) ==
+    as.character(pbmc.query$transferred_harmonized),
+  "Concordant",
+  "Discordant"
+)
+
+pbmc.query$annotation_concordance <- factor(
+  pbmc.query$annotation_concordance,
+  levels = c(
+    "Concordant",
+    "Discordant"
+  )
+)
+
+shared.ontology.classes <- c(
+  "B",
+  "CD4 T",
+  "CD8 T",
+  "Mono",
+  "NK",
+  "DC",
+  "Platelet"
+)
+
+shared.ontology.cells <- as.character(
+  pbmc.query$transferred_harmonized
+) %in% shared.ontology.classes
+```
+
+## 10.2 Summarize Overall Concordance
+
+```{r summarize-annotation-concordance}
+all.cells.concordant <- sum(
+  pbmc.query$annotation_concordance == "Concordant"
+)
+
+shared.cells.concordant <- sum(
+  pbmc.query$annotation_concordance[
+    shared.ontology.cells
+  ] == "Concordant"
+)
+
+concordance.summary <- data.frame(
+  ComparisonScope = c(
+    "All query cells",
+    "Transferred labels within shared ontology classes"
+  ),
+  Cells = c(
+    ncol(pbmc.query),
+    sum(shared.ontology.cells)
+  ),
+  ConcordantCells = c(
+    all.cells.concordant,
+    shared.cells.concordant
+  ),
+  DiscordantCells = c(
+    ncol(pbmc.query) - all.cells.concordant,
+    sum(shared.ontology.cells) -
+      shared.cells.concordant
+  ),
+  ConcordancePercent = round(
+    100 * c(
+      all.cells.concordant / ncol(pbmc.query),
+      shared.cells.concordant /
+        sum(shared.ontology.cells)
+    ),
+    1
+  )
+)
+
+concordance.summary
+```
+
+The all-cell result retains `Other T` and `Other` predictions as disagreements because the manual PBMC3K annotation scheme has no corresponding categories. The shared-ontology result reports concordance only where both schemes provide comparable broad classes.
+
+## 10.3 Construct the Confusion Matrix
+
+```{r construct-confusion-matrix}
+annotation.confusion.matrix <- table(
+  Manual = droplevels(
+    pbmc.query$manual_harmonized
+  ),
+  Transferred = droplevels(
+    pbmc.query$transferred_harmonized
+  )
+)
+
+annotation.confusion.matrix
+```
+
+## 10.4 Visualize the Row-normalized Confusion Matrix
+
+Each row represents one manual annotation class and sums to 100%. The heatmap therefore shows how cells from each manual class were distributed across transferred classes.
+
+```{r plot-confusion-matrix, fig.width=11, fig.height=6}
+annotation.confusion.percent <- 100 * prop.table(
+  annotation.confusion.matrix,
+  margin = 1
+)
+
+confusion.plot.data <- as.data.frame(
+  annotation.confusion.percent
+)
+
+colnames(confusion.plot.data) <- c(
+  "Manual",
+  "Transferred",
+  "Percent"
+)
+
+ggplot(
+  confusion.plot.data,
+  aes(
+    x = Transferred,
+    y = Manual,
+    fill = Percent
+  )
+) +
+  geom_tile(
+    color = "white",
+    linewidth = 0.5
+  ) +
+  geom_text(
+    aes(
+      label = ifelse(
+        Percent >= 0.1,
+        sprintf("%.1f", Percent),
+        ""
+      )
+    ),
+    size = 3
+  ) +
+  scale_fill_gradient(
+    low = "white",
+    high = "#2166AC",
+    limits = c(0, 100)
+  ) +
+  labs(
+    title = "Manual versus transferred cell-type annotations",
+    subtitle = "Cell percentages normalized within each manual annotation class",
+    x = "Transferred harmonized label",
+    y = "Manual harmonized label",
+    fill = "Row %"
+  ) +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(
+      angle = 45,
+      hjust = 1
+    ),
+    panel.grid = element_blank()
+  )
+```
+
+## 10.5 Locate Annotation Disagreements on the UMAP
+
+```{r visualize-annotation-concordance, fig.width=9, fig.height=6}
+DimPlot(
+  object = pbmc.query,
+  reduction = "umap",
+  group.by = "annotation_concordance",
+  cols = c(
+    "Concordant" = "grey75",
+    "Discordant" = "#D73027"
+  ),
+  order = c(
+    "Concordant",
+    "Discordant"
+  ),
+  pt.size = 0.6
+) +
+  ggtitle(
+    "Spatial distribution of annotation concordance"
+  )
+```
+
+Discordant cells are retained for downstream investigation. They may reflect within-cluster heterogeneity, closely related immune-cell states, limited transcript detection, reference-query differences, or limitations of either annotation approach.
 
 # 11. Benchmark Annotation Concordance
 

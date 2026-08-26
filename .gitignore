@@ -10,9 +10,11 @@
 *_cache/
 *_files/
 
-# Seurat object files (large binary files)
+# Seurat objects and reference-index files
 *.rds
+*.Rds
 *.RDS
+*.annoy
 
 # System files
 .DS_Store

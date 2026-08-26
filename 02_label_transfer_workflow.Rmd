@@ -38,6 +38,7 @@ library(Seurat)
 library(dplyr)
 library(ggplot2)
 library(patchwork)
+library(Azimuth)
 ```
 
 # 2. Load the PBMC3K Query Object

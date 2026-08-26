@@ -825,8 +825,19 @@ DimPlot(pbmc, reduction = "umap", label = TRUE, pt.size = 0.5) + NoLegend()
 
 Save the final Seurat object for future use (R Data Serialization, one object only):
 
-```{r save-object, eval=FALSE}
-saveRDS(pbmc, file = "../pbmc_tutorial.rds")
+```{r save-object}
+# Create the output directory if it does not already exist
+dir.create(
+  "objects",
+  recursive = TRUE,
+  showWarnings = FALSE
+)
+
+# Save the annotated PBMC3K object for downstream extensions
+saveRDS(
+  pbmc,
+  file = "objects/pbmc3k_core.rds"
+)
 ```
 
 # Session Info

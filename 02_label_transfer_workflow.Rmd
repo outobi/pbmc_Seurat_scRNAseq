@@ -384,6 +384,120 @@ transfer.anchors
 ```
 
 # 6. Transfer Cell-type Labels
+# 6. Transfer Cell-type Labels
+
+The reference provides cell-type annotations at three levels of resolution:
+
+- `celltype.l1`: broad immune-cell classes
+- `celltype.l2`: intermediate cell subtypes
+- `celltype.l3`: more detailed cell subtypes
+
+`TransferData()` uses the previously identified anchors to predict these labels for every PBMC3K query cell. These predictions are reference-based annotations and will later be compared with the manual marker-based annotations.
+
+```{r configure-label-transfer}
+# Cell-type annotations supplied by the external reference
+reference.labels <- list(
+  celltype.l1 = pbmc.reference$celltype.l1,
+  celltype.l2 = pbmc.reference$celltype.l2,
+  celltype.l3 = pbmc.reference$celltype.l3
+)
+
+# Cache the transferred query object because label transfer can take time
+transfer.path <- file.path(
+  "objects",
+  "pbmc3k_transferred_labels.rds"
+)
+
+# Change to TRUE when label transfer must be recalculated
+recompute.labels <- FALSE
+```
+
+```{r transfer-celltype-labels}
+if (
+  file.exists(transfer.path) &&
+    !recompute.labels
+) {
+  message(
+    "Loading previously transferred labels from ",
+    transfer.path
+  )
+
+  pbmc.query <- readRDS(
+    transfer.path
+  )
+} else {
+  message(
+    "Transferring reference cell-type labels to the PBMC3K query."
+  )
+
+  pbmc.query <- TransferData(
+    anchorset = transfer.anchors,
+    refdata = reference.labels,
+    reference = pbmc.reference,
+    query = pbmc.query,
+    query.assay = "RNA",
+    dims = reference.dims,
+    k.weight = 50,
+    n.trees = 20,
+    store.weights = TRUE,
+    verbose = TRUE
+  )
+
+  saveRDS(
+    pbmc.query,
+    file = transfer.path
+  )
+}
+```
+
+```{r validate-transferred-labels}
+# Metadata expected after transferring all three annotation levels
+required.transfer.metadata <- c(
+  "predicted.celltype.l1",
+  "predicted.celltype.l1.score",
+  "predicted.celltype.l2",
+  "predicted.celltype.l2.score",
+  "predicted.celltype.l3",
+  "predicted.celltype.l3.score"
+)
+
+missing.transfer.metadata <- setdiff(
+  required.transfer.metadata,
+  colnames(pbmc.query[[]])
+)
+
+if (length(missing.transfer.metadata) > 0) {
+  stop(
+    "Missing transferred-label metadata: ",
+    paste(missing.transfer.metadata, collapse = ", ")
+  )
+}
+
+transfer.summary <- data.frame(
+  AnnotationLevel = c(
+    "celltype.l1",
+    "celltype.l2",
+    "celltype.l3"
+  ),
+  PredictedCellTypes = c(
+    length(unique(pbmc.query$predicted.celltype.l1)),
+    length(unique(pbmc.query$predicted.celltype.l2)),
+    length(unique(pbmc.query$predicted.celltype.l3))
+  ),
+  MedianPredictionScore = round(
+    c(
+      median(pbmc.query$predicted.celltype.l1.score),
+      median(pbmc.query$predicted.celltype.l2.score),
+      median(pbmc.query$predicted.celltype.l3.score)
+    ),
+    3
+  )
+)
+
+transfer.summary
+table(pbmc.query$predicted.celltype.l1)
+table(pbmc.query$predicted.celltype.l2)
+```
 
 # 7. Visualize Transferred Labels
 

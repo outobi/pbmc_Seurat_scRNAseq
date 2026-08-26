@@ -384,7 +384,6 @@ transfer.anchors
 ```
 
 # 6. Transfer Cell-type Labels
-# 6. Transfer Cell-type Labels
 
 The reference provides cell-type annotations at three levels of resolution:
 
@@ -565,7 +564,6 @@ transferred.l2.plot / transferred.l3.plot
 Levels 2 and 3 provide progressively finer annotations. Their legends are retained rather than placing every subtype name directly on the UMAP, which would make the visualization difficult to read.
 
 # 8. Evaluate Prediction Confidence
-# 8. Evaluate Prediction Confidence
 
 `TransferData()` assigns each predicted label a score between 0 and 1. Higher values indicate that the transferred label received stronger support from the reference neighbors used during label transfer.
 
@@ -717,8 +715,6 @@ confidence.umap +
 ```
 
 Lower-confidence cells may represent transitional states, closely related subtypes, limited query information, or imperfect correspondence between the PBMC3K query and the external reference. They will be examined alongside manual-versus-transferred annotation disagreements rather than automatically removed.
-
-# 9. Harmonize Cell-type Label Ontologies
 
 # 9. Harmonize Cell-type Label Ontologies
 
@@ -909,7 +905,6 @@ harmonization.summary
 `Other T` and `Other` have no corresponding categories in the original manual PBMC3K annotation scheme. They are retained explicitly so that reference-specific predictions remain visible rather than being forced into an unrelated manual category.
 
 # 10. Compare Manual and Transferred Labels
-# 10. Compare Manual and Transferred Labels
 
 The manual labels were assigned to entire unsupervised clusters, whereas reference-based labels were predicted for individual cells. Concordance therefore measures agreement between two annotation strategies; it is not an accuracy measurement against ground truth.
 
@@ -1094,8 +1089,6 @@ DimPlot(
 ```
 
 Discordant cells are retained for downstream investigation. They may reflect within-cluster heterogeneity, closely related immune-cell states, limited transcript detection, reference-query differences, or limitations of either annotation approach.
-
-# 11. Benchmark Annotation Concordance
 
 # 11. Benchmark Annotation Concordance
 
@@ -1383,7 +1376,463 @@ A positive relationship between reference prediction confidence and manual-label
 
 # 12. Investigate Discordant Cells
 
+Discordant cells are examined to determine whether disagreements are concentrated in specific annotation pairs, clusters, confidence ranges, or marker-expression patterns.
+
+This investigation is diagnostic. Canonical markers are not an independent validation dataset because related markers were already used during manual cluster annotation.
+
+## 12.1 Summarize Harmonized Disagreement Pairs
+
+```{r summarize-disagreement-pairs}
+pbmc.query$annotation_transition <- paste(
+  as.character(
+    pbmc.query$manual_harmonized
+  ),
+  "->",
+  as.character(
+    pbmc.query$transferred_harmonized
+  )
+)
+
+discordant.metadata <- pbmc.query[[]] %>%
+  filter(
+    annotation_concordance ==
+      "Discordant"
+  )
+
+disagreement.pairs <- discordant.metadata %>%
+  group_by(
+    manual_harmonized,
+    transferred_harmonized,
+    annotation_transition
+  ) %>%
+  summarise(
+    Cells = n(),
+    PercentOfDiscordantCells = round(
+      100 * n() /
+        nrow(discordant.metadata),
+      1
+    ),
+    MedianL2PredictionScore = round(
+      median(
+        predicted.celltype.l2.score
+      ),
+      3
+    ),
+    .groups = "drop"
+  ) %>%
+  arrange(
+    desc(Cells)
+  )
+
+as.data.frame(disagreement.pairs)
+```
+
+## 12.2 Examine Detailed Reference Predictions
+
+The harmonized classes simplify comparison but can hide biologically informative reference subtypes. This table retains the original manual label, Seurat cluster, and transferred level-2 label.
+
+```{r summarize-detailed-disagreements}
+detailed.disagreement.summary <- discordant.metadata %>%
+  group_by(
+    seurat_clusters,
+    manual_celltype,
+    predicted.celltype.l2
+  ) %>%
+  summarise(
+    Cells = n(),
+    MedianL2PredictionScore = round(
+      median(
+        predicted.celltype.l2.score
+      ),
+      3
+    ),
+    .groups = "drop"
+  ) %>%
+  arrange(
+    desc(Cells)
+  )
+
+as.data.frame(
+  head(
+    detailed.disagreement.summary,
+    20
+  )
+)
+```
+
+## 12.3 Compare Confidence between Concordant and Discordant Cells
+
+```{r summarize-confidence-by-concordance}
+confidence.by.concordance <- pbmc.query[[]] %>%
+  group_by(
+    annotation_concordance
+  ) %>%
+  summarise(
+    Cells = n(),
+    MeanL2PredictionScore = round(
+      mean(
+        predicted.celltype.l2.score
+      ),
+      3
+    ),
+    MedianL2PredictionScore = round(
+      median(
+        predicted.celltype.l2.score
+      ),
+      3
+    ),
+    Below075Percent = round(
+      100 * mean(
+        predicted.celltype.l2.score <
+          0.75
+      ),
+      1
+    ),
+    .groups = "drop"
+  )
+
+as.data.frame(confidence.by.concordance)
+```
+
+```{r plot-confidence-by-concordance, fig.width=8, fig.height=5}
+ggplot(
+  pbmc.query[[]],
+  aes(
+    x = annotation_concordance,
+    y = predicted.celltype.l2.score,
+    fill = annotation_concordance
+  )
+) +
+  geom_violin(
+    trim = TRUE,
+    alpha = 0.75
+  ) +
+  geom_boxplot(
+    width = 0.15,
+    outlier.shape = NA,
+    fill = "white"
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Concordant" = "grey65",
+      "Discordant" = "#D73027"
+    )
+  ) +
+  scale_y_continuous(
+    limits = c(0, 1),
+    breaks = seq(0, 1, 0.2)
+  ) +
+  labs(
+    title = "Level-2 prediction confidence by annotation concordance",
+    x = NULL,
+    y = "Level-2 prediction score"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "none"
+  )
+```
+
+## 12.4 Examine Canonical Marker Expression
+
+```{r prepare-discordant-marker-panel}
+discordant.cells <- colnames(
+  pbmc.query
+)[
+  pbmc.query$annotation_concordance ==
+    "Discordant"
+]
+
+discordant.query <- subset(
+  pbmc.query,
+  cells = discordant.cells
+)
+
+# Markers selected to help interpret the major disagreement classes
+candidate.marker.panel <- c(
+  "IL7R",
+  "CCR7",
+  "LTB",
+  "CD8A",
+  "CD8B",
+  "CCL5",
+  "NKG7",
+  "GNLY",
+  "LYZ",
+  "S100A8",
+  "FCGR3A",
+  "FCER1A",
+  "CST3",
+  "MS4A1",
+  "CD79A",
+  "PPBP"
+)
+
+available.marker.panel <- intersect(
+  candidate.marker.panel,
+  rownames(pbmc.query)
+)
+
+missing.marker.panel <- setdiff(
+  candidate.marker.panel,
+  available.marker.panel
+)
+
+if (length(missing.marker.panel) > 0) {
+  message(
+    "Markers absent from the query object: ",
+    paste(
+      missing.marker.panel,
+      collapse = ", "
+    )
+  )
+}
+
+# Order transition groups from most to least frequent
+transition.order <- disagreement.pairs$annotation_transition
+
+discordant.query$annotation_transition <- factor(
+  discordant.query$annotation_transition,
+  levels = transition.order
+)
+```
+
+```{r plot-discordant-marker-expression, fig.width=13, fig.height=7}
+DotPlot(
+  object = discordant.query,
+  features = available.marker.panel,
+  group.by = "annotation_transition",
+  assay = "RNA",
+  dot.scale = 6
+) +
+  RotatedAxis() +
+  labs(
+    title = "Canonical marker expression in discordant annotation pairs",
+    subtitle = "Qualitative diagnostic visualization, not independent validation",
+    x = "Canonical marker",
+    y = "Manual -> transferred harmonized label"
+  ) +
+  theme(
+    axis.text.y = element_text(
+      size = 8
+    )
+  )
+```
+
+Major disagreement groups should be interpreted using several pieces of evidence together: prediction confidence, detailed transferred subtype, cluster identity, UMAP position, and expression of multiple canonical markers. No single score or marker is treated as definitive.
+
 # 13. Save Label-transfer Results
+The completed query object, per-cell annotation metadata, and summary tables are saved locally for reuse. These generated outputs are excluded from Git because they can be reproduced by knitting this workflow and may include large binary files.
+
+## 13.1 Validate the Final Query Object
+
+```{r validate-final-query-object}
+required.final.metadata <- c(
+  "seurat_clusters",
+  "manual_celltype",
+  "predicted.celltype.l1",
+  "predicted.celltype.l1.score",
+  "predicted.celltype.l2",
+  "predicted.celltype.l2.score",
+  "predicted.celltype.l3",
+  "predicted.celltype.l3.score",
+  "manual_harmonized",
+  "transferred_harmonized",
+  "annotation_concordance",
+  "annotation_transition",
+  "l2_confidence_band"
+)
+
+missing.final.metadata <- setdiff(
+  required.final.metadata,
+  colnames(pbmc.query[[]])
+)
+
+if (length(missing.final.metadata) > 0) {
+  stop(
+    "Final query object is missing metadata: ",
+    paste(
+      missing.final.metadata,
+      collapse = ", "
+    )
+  )
+}
+
+if (ncol(pbmc.query) != nrow(pbmc.query[[]])) {
+  stop(
+    "Cell count and metadata row count do not match."
+  )
+}
+
+cat(
+  "Final query validation passed for",
+  ncol(pbmc.query),
+  "cells.\n"
+)
+```
+
+## 13.2 Save the Completed Seurat Object
+
+```{r save-final-seurat-object}
+dir.create(
+  "objects",
+  recursive = TRUE,
+  showWarnings = FALSE
+)
+
+final.object.path <- file.path(
+  "objects",
+  "pbmc3k_label_transfer_complete.rds"
+)
+
+saveRDS(
+  pbmc.query,
+  file = final.object.path,
+  compress = TRUE
+)
+```
+
+## 13.3 Save Per-cell Annotation Metadata
+
+```{r save-cell-annotation-metadata}
+dir.create(
+  "results",
+  recursive = TRUE,
+  showWarnings = FALSE
+)
+
+cell.annotation.columns <- c(
+  "seurat_clusters",
+  "manual_celltype",
+  "manual_harmonized",
+  "predicted.celltype.l1",
+  "predicted.celltype.l1.score",
+  "predicted.celltype.l2",
+  "predicted.celltype.l2.score",
+  "predicted.celltype.l3",
+  "predicted.celltype.l3.score",
+  "transferred_harmonized",
+  "annotation_concordance",
+  "annotation_transition",
+  "l2_confidence_band"
+)
+
+cell.annotation.output <- data.frame(
+  CellBarcode = rownames(
+    pbmc.query[[]]
+  ),
+  pbmc.query[[]][
+    ,
+    cell.annotation.columns,
+    drop = FALSE
+  ],
+  row.names = NULL,
+  check.names = FALSE
+)
+
+cell.annotation.path <- file.path(
+  "results",
+  "pbmc3k_cell_annotations.csv"
+)
+
+write.csv(
+  cell.annotation.output,
+  file = cell.annotation.path,
+  row.names = FALSE
+)
+```
+
+## 13.4 Save Summary Tables
+
+```{r save-summary-tables}
+summary.tables <- list(
+  reference_summary = reference.summary,
+  compatibility_summary = compatibility.summary,
+  anchor_summary = anchor.summary,
+  transfer_summary = transfer.summary,
+  confidence_summary = confidence.summary,
+  ontology_mapping = ontology.mapping.table,
+  harmonization_summary = harmonization.summary,
+  concordance_summary = concordance.summary,
+  confusion_counts = as.data.frame(
+    annotation.confusion.matrix
+  ),
+  confusion_row_percent = confusion.plot.data,
+  benchmark_summary = benchmark.summary,
+  class_benchmark = class.benchmark,
+  cluster_benchmark = cluster.benchmark,
+  confidence_benchmark = confidence.benchmark,
+  disagreement_pairs = disagreement.pairs,
+  detailed_disagreements =
+    detailed.disagreement.summary,
+  confidence_by_concordance =
+    confidence.by.concordance
+)
+
+summary.bundle.path <- file.path(
+  "results",
+  "pbmc3k_label_transfer_summaries.rds"
+)
+
+saveRDS(
+  summary.tables,
+  file = summary.bundle.path
+)
+
+summary.csv.paths <- file.path(
+  "results",
+  paste0(
+    names(summary.tables),
+    ".csv"
+  )
+)
+
+for (
+  table.index in seq_along(
+    summary.tables
+  )
+) {
+  write.csv(
+    as.data.frame(
+      summary.tables[[table.index]]
+    ),
+    file = summary.csv.paths[
+      table.index
+    ],
+    row.names = FALSE
+  )
+}
+```
+
+## 13.5 Report Generated Outputs
+
+```{r report-generated-outputs}
+generated.output.paths <- c(
+  final.object.path,
+  cell.annotation.path,
+  summary.bundle.path,
+  summary.csv.paths
+)
+
+output.manifest <- data.frame(
+  File = generated.output.paths,
+  Exists = file.exists(
+    generated.output.paths
+  ),
+  SizeMB = round(
+    file.info(
+      generated.output.paths
+    )$size /
+      1024^2,
+    3
+  ),
+  row.names = NULL
+)
+
+output.manifest
+```
+
+The final Seurat object preserves the original PBMC3K analysis, manual annotations, transferred labels at three resolutions, prediction scores, harmonized comparison labels, and concordance classifications. The CSV files provide lightweight outputs for inspection without loading Seurat.
 
 # Session Information
 

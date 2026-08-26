@@ -95,7 +95,114 @@ table(pbmc.query$manual_celltype)
 ```
 
 # 3. Document and Load the External PBMC Reference
+This workflow uses the versioned Azimuth Human PBMC multimodal reference associated with Hao et al. (Cell, 2021). The reference files are obtained from Zenodo record 4546839.
 
+The reference is external to the PBMC3K query dataset. Large reference files are downloaded locally and excluded from Git version control.
+
+```{r reference-configuration}
+# Local directory for the external Azimuth PBMC reference
+reference.dir <- file.path(
+  "references",
+  "azimuth_pbmc_v1"
+)
+
+dir.create(
+  reference.dir,
+  recursive = TRUE,
+  showWarnings = FALSE
+)
+
+# Versioned external reference files
+reference.urls <- c(
+  "ref.Rds" = paste0(
+    "https://zenodo.org/records/4546839/",
+    "files/ref.Rds?download=1"
+  ),
+  "idx.annoy" = paste0(
+    "https://zenodo.org/records/4546839/",
+    "files/idx.annoy?download=1"
+  )
+)
+
+# MD5 checksums reported by Zenodo
+reference.md5 <- c(
+  "ref.Rds" = "2027aced399227cf0154b92a1eaa9555",
+  "idx.annoy" = "351a7aa13772e410e76d368a247f922d"
+)
+```
+
+```{r download-reference}
+# Download each file only when it is not already available locally
+for (reference.file in names(reference.urls)) {
+  destination <- file.path(
+    reference.dir,
+    reference.file
+  )
+
+  if (!file.exists(destination)) {
+    download.file(
+      url = reference.urls[[reference.file]],
+      destfile = destination,
+      mode = "wb",
+      quiet = FALSE
+    )
+  }
+}
+
+reference.paths <- file.path(
+  reference.dir,
+  names(reference.urls)
+)
+
+# Confirm that all required files are present
+if (!all(file.exists(reference.paths))) {
+  stop("One or more Azimuth reference files are missing.")
+}
+
+# Verify file integrity
+observed.md5 <- unname(
+  tools::md5sum(reference.paths)
+)
+
+expected.md5 <- unname(
+  reference.md5
+)
+
+if (!identical(tolower(observed.md5), tolower(expected.md5))) {
+  stop(
+    "Reference checksum validation failed. ",
+    "Delete the downloaded reference files and run this chunk again."
+  )
+}
+```
+
+```{r load-reference}
+# Load the Seurat reference map and Annoy nearest-neighbor index
+reference.bundle <- Azimuth::LoadReference(
+  reference.dir
+)
+
+pbmc.reference <- reference.bundle$map
+
+# Record reference properties for transparency
+reference.summary <- data.frame(
+  Reference = "Azimuth Human PBMC",
+  ZenodoRecord = "4546839",
+  ReferenceVersion = as.character(
+    Azimuth::ReferenceVersion(pbmc.reference)
+  ),
+  Cells = ncol(pbmc.reference),
+  Features = nrow(pbmc.reference),
+  Assays = paste(
+    Assays(pbmc.reference),
+    collapse = ", "
+  )
+)
+
+reference.summary
+pbmc.reference
+colnames(pbmc.reference[[]])
+```
 
 
 # 4. Check Reference–Query Compatibility

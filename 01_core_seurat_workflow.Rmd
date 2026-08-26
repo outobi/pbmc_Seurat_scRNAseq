@@ -1,11 +1,9 @@
 ---
-title: "Single-Cell RNA-seq Analysis with Seurat V5"
+title: "01 — Core Seurat PBMC3K Workflow"
+subtitle: "Annotated reproduction with manual marker-based annotation"
 author: "Fei Wang"
 date: "`r Sys.Date()`"
 output:
-  pdf_document:
-    toc: true
-    toc_depth: '3'
   html_document:
     toc: true
     toc_float: true
@@ -58,7 +56,7 @@ We load the 10X Genomics data using the `Read10X` function.
 #   - Dimensions: 32738 genes (rows) × 2700 cells (columns)
 #   - Data type: Integer counts (non-negative)
 
-pbmc.data <- Read10X(data.dir = "/Users/outobi/Documents/Learn bioinformatics /scRNA by Seurat V5/scRNAseq pmbc3k/hg19/")
+pbmc.data <- Read10X(data.dir = "hg19/")
 ```
 
 ## Initialize the Seurat Object
@@ -771,20 +769,35 @@ Based on canonical marker genes, we assign cell type identities to each cluster:
 
 ```{r annotate-clusters}
 # Function: RenameIdents()
-# Input: 
-#   - pbmc@active.ident: factor (9 levels: 0-8, numeric cluster IDs)
-#   - new.cluster.ids: named character vector (9 cell type labels)
-# Output: 
-#   - pbmc@active.ident: factor (9 levels, cell type names)
-#     - Data type: categorical (character labels)
-#     - Levels: "Naive CD4 T", "CD14+ Mono", "Memory CD4 T", "B", "CD8 T", 
-#               "FCGR3A+ Mono", "NK", "DC", "Platelet"
-#   - Note: Original numeric clusters preserved in pbmc@meta.data$seurat_clusters
+# Input:
+#   - pbmc$seurat_clusters: factor with numeric cluster IDs (0-8)
+#   - new.cluster.ids: named character vector mapping cluster IDs
+#     to manual cell-type labels
+# Output:
+#   - Idents(pbmc): active identities renamed to cell types
+#   - pbmc$seurat_clusters: original numeric clusters preserved
+#   - pbmc$manual_celltype: manual marker-based labels saved in metadata
 
-new.cluster.ids <- c("Naive CD4 T", "CD14+ Mono", "Memory CD4 T", "B", "CD8 T", 
-                     "FCGR3A+ Mono", "NK", "DC", "Platelet")
-names(new.cluster.ids) <- levels(pbmc)
+new.cluster.ids <- c(
+  "0" = "Naive CD4 T",
+  "1" = "CD14+ Mono",
+  "2" = "Memory CD4 T",
+  "3" = "B",
+  "4" = "CD8 T",
+  "5" = "FCGR3A+ Mono",
+  "6" = "NK",
+  "7" = "DC",
+  "8" = "Platelet"
+)
+
+# Ensure that active identities correspond to the original numeric clusters
+Idents(pbmc) <- "seurat_clusters"
+
+# Rename numeric cluster identities using canonical marker-based labels
 pbmc <- RenameIdents(pbmc, new.cluster.ids)
+
+# Save manual cell-type annotations as a permanent metadata column
+pbmc$manual_celltype <- Idents(pbmc)
 ```
 
 ### Seurat Object Structure (Step 10)
@@ -812,8 +825,19 @@ DimPlot(pbmc, reduction = "umap", label = TRUE, pt.size = 0.5) + NoLegend()
 
 Save the final Seurat object for future use (R Data Serialization, one object only):
 
-```{r save-object, eval=FALSE}
-saveRDS(pbmc, file = "../pbmc_tutorial.rds")
+```{r save-object}
+# Create the output directory if it does not already exist
+dir.create(
+  "objects",
+  recursive = TRUE,
+  showWarnings = FALSE
+)
+
+# Save the annotated PBMC3K object for downstream extensions
+saveRDS(
+  pbmc,
+  file = "objects/pbmc3k_core.rds"
+)
 ```
 
 # Session Info

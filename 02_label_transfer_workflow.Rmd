@@ -1097,6 +1097,290 @@ Discordant cells are retained for downstream investigation. They may reflect wit
 
 # 11. Benchmark Annotation Concordance
 
+# 11. Benchmark Annotation Concordance
+
+This section benchmarks agreement between the two annotation strategies at several levels. These statistics describe annotation concordance, not predictive accuracy against an independently validated ground truth.
+
+Because the harmonized transferred labels were derived from reference level 2, the level-2 prediction score is used in confidence-stratified analyses.
+
+## 11.1 Calculate Overall Agreement Statistics
+
+```{r calculate-agreement-statistics}
+benchmark.matrix <- table(
+  Manual = factor(
+    pbmc.query$manual_harmonized,
+    levels = harmonized.levels
+  ),
+  Transferred = factor(
+    pbmc.query$transferred_harmonized,
+    levels = harmonized.levels
+  )
+)
+
+observed.agreement <- sum(
+  diag(benchmark.matrix)
+) / sum(benchmark.matrix)
+
+expected.agreement <- sum(
+  rowSums(benchmark.matrix) *
+    colSums(benchmark.matrix)
+) / sum(benchmark.matrix)^2
+
+cohens.kappa <- (
+  observed.agreement - expected.agreement
+) / (
+  1 - expected.agreement
+)
+
+observed.manual.classes <- names(
+  which(rowSums(benchmark.matrix) > 0)
+)
+
+class.agreement.rates <- vapply(
+  observed.manual.classes,
+  function(cell.type) {
+    benchmark.matrix[cell.type, cell.type] /
+      sum(benchmark.matrix[cell.type, ])
+  },
+  numeric(1)
+)
+
+macro.class.agreement <- mean(
+  class.agreement.rates
+)
+
+benchmark.summary <- data.frame(
+  OverallConcordancePercent = round(
+    100 * observed.agreement,
+    1
+  ),
+  MacroClassConcordancePercent = round(
+    100 * macro.class.agreement,
+    1
+  ),
+  ExpectedAgreementPercent = round(
+    100 * expected.agreement,
+    1
+  ),
+  CohensKappa = round(
+    cohens.kappa,
+    3
+  )
+)
+
+benchmark.summary
+```
+
+Overall concordance is influenced by the relative abundance of each cell type. Macro-class concordance gives every observed manual class equal weight. Cohen's kappa adjusts observed agreement for the agreement expected from the two label distributions by chance.
+
+## 11.2 Benchmark Each Manual Cell Class
+
+```{r benchmark-manual-classes}
+class.benchmark <- data.frame(
+  ManualClass = observed.manual.classes,
+  Cells = as.integer(
+    rowSums(benchmark.matrix)[
+      observed.manual.classes
+    ]
+  ),
+  ConcordantCells = vapply(
+    observed.manual.classes,
+    function(cell.type) {
+      benchmark.matrix[cell.type, cell.type]
+    },
+    integer(1)
+  ),
+  MedianL2PredictionScore = vapply(
+    observed.manual.classes,
+    function(cell.type) {
+      median(
+        pbmc.query$predicted.celltype.l2.score[
+          as.character(
+            pbmc.query$manual_harmonized
+          ) == cell.type
+        ]
+      )
+    },
+    numeric(1)
+  )
+)
+
+class.benchmark$ConcordancePercent <- round(
+  100 *
+    class.benchmark$ConcordantCells /
+    class.benchmark$Cells,
+  1
+)
+
+class.benchmark$MedianL2PredictionScore <- round(
+  class.benchmark$MedianL2PredictionScore,
+  3
+)
+
+class.benchmark
+```
+
+```{r plot-class-benchmark, fig.width=9, fig.height=5}
+ggplot(
+  class.benchmark,
+  aes(
+    x = reorder(
+      ManualClass,
+      ConcordancePercent
+    ),
+    y = ConcordancePercent
+  )
+) +
+  geom_col(
+    fill = "#2166AC"
+  ) +
+  geom_text(
+    aes(
+      label = paste0(
+        ConcordancePercent,
+        "%"
+      )
+    ),
+    hjust = -0.1,
+    size = 3.5
+  ) +
+  coord_flip(
+    ylim = c(0, 105),
+    clip = "off"
+  ) +
+  labs(
+    title = "Annotation concordance by manual cell class",
+    x = "Manual harmonized class",
+    y = "Concordant cells (%)"
+  ) +
+  theme_minimal()
+```
+
+## 11.3 Benchmark Each Original Seurat Cluster
+
+```{r benchmark-seurat-clusters}
+cluster.benchmark <- pbmc.query[[]] %>%
+  group_by(
+    seurat_clusters,
+    manual_celltype,
+    manual_harmonized
+  ) %>%
+  summarise(
+    Cells = n(),
+    TransferredMajority = names(
+      which.max(
+        table(transferred_harmonized)
+      )
+    ),
+    ConcordancePercent = round(
+      100 * mean(
+        annotation_concordance ==
+          "Concordant"
+      ),
+      1
+    ),
+    MedianL2PredictionScore = round(
+      median(
+        predicted.celltype.l2.score
+      ),
+      3
+    ),
+    .groups = "drop"
+  ) %>%
+  arrange(seurat_clusters)
+
+as.data.frame(cluster.benchmark)
+```
+
+This cluster-level table helps distinguish broadly stable manual clusters from clusters containing substantial reference-predicted heterogeneity.
+
+## 11.4 Benchmark Concordance by Prediction Confidence
+
+```{r define-confidence-bands}
+pbmc.query$l2_confidence_band <- cut(
+  pbmc.query$predicted.celltype.l2.score,
+  breaks = c(
+    -Inf,
+    0.50,
+    0.75,
+    0.90,
+    Inf
+  ),
+  labels = c(
+    "Low: <0.50",
+    "Moderate: 0.50–<0.75",
+    "High: 0.75–<0.90",
+    "Very high: ≥0.90"
+  ),
+  right = FALSE
+)
+
+confidence.benchmark <- pbmc.query[[]] %>%
+  group_by(l2_confidence_band) %>%
+  summarise(
+    Cells = n(),
+    ConcordantCells = sum(
+      annotation_concordance ==
+        "Concordant"
+    ),
+    ConcordancePercent = round(
+      100 * mean(
+        annotation_concordance ==
+          "Concordant"
+      ),
+      1
+    ),
+    .groups = "drop"
+  )
+
+confidence.benchmark
+```
+
+```{r plot-confidence-benchmark, fig.width=9, fig.height=5}
+ggplot(
+  confidence.benchmark,
+  aes(
+    x = l2_confidence_band,
+    y = ConcordancePercent,
+    fill = l2_confidence_band
+  )
+) +
+  geom_col(
+    show.legend = FALSE
+  ) +
+  geom_text(
+    aes(
+      label = paste0(
+        ConcordancePercent,
+        "%\n(n=",
+        Cells,
+        ")"
+      )
+    ),
+    vjust = -0.2,
+    size = 3.5
+  ) +
+  scale_y_continuous(
+    limits = c(0, 105),
+    breaks = seq(0, 100, 20)
+  ) +
+  labs(
+    title = "Annotation concordance by level-2 prediction confidence",
+    subtitle = "Confidence bands are descriptive screening categories",
+    x = "Level-2 prediction confidence",
+    y = "Concordant cells (%)"
+  ) +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(
+      angle = 20,
+      hjust = 1
+    )
+  )
+```
+
+A positive relationship between reference prediction confidence and manual-label concordance would support using prediction scores to prioritize disagreements for review. It would not establish that high-confidence predictions are necessarily biologically correct.
+
 # 12. Investigate Discordant Cells
 
 # 13. Save Label-transfer Results

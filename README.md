@@ -50,7 +50,6 @@ The query’s original PBMC3K analysis remains LogNormalized. `FindTransferAncho
 pbmc_Seurat_scRNAseq/
 ├── 01_core_seurat_workflow.Rmd
 ├── 02_label_transfer_workflow.Rmd
-├── analysis R script.R
 ├── README.md
 ├── .gitignore
 └── hg19/

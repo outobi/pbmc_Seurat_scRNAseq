@@ -297,6 +297,91 @@ cat(
 ```
 
 # 5. Identify Reference–Query Anchors
+Transfer anchors connect biologically similar cells between the labeled reference and the unlabeled query. Anchors are identified by projecting the PBMC3K query into the 50-dimensional `refDR` space and comparing query cells with reference-cell neighborhoods.
+
+Only the 3,573 mapping features present in both objects are used.
+
+```{r configure-anchor-identification}
+# Use every available dimension from the reference reduction
+reference.dims <- seq_len(
+  ncol(pbmc.reference[["refDR"]])
+)
+
+# Save anchors locally because their calculation can take time
+anchor.path <- file.path(
+  "objects",
+  "pbmc3k_azimuth_anchors.rds"
+)
+
+# Change to TRUE when anchors must be recalculated
+recompute.anchors <- FALSE
+```
+
+```{r identify-transfer-anchors}
+if (
+  file.exists(anchor.path) &&
+    !recompute.anchors
+) {
+  message(
+    "Loading previously calculated anchors from ",
+    anchor.path
+  )
+
+  transfer.anchors <- readRDS(
+    anchor.path
+  )
+} else {
+  message(
+    "Calculating reference-query transfer anchors."
+  )
+
+  transfer.anchors <- FindTransferAnchors(
+    reference = pbmc.reference,
+    query = pbmc.query,
+    normalization.method = "SCT",
+    reference.assay = "refAssay",
+    query.assay = "RNA",
+    reference.neighbors = "refdr.annoy.neighbors",
+    reference.reduction = "refDR",
+    features = shared.mapping.features,
+    dims = reference.dims,
+    k.filter = NA,
+    n.trees = 20,
+    mapping.score.k = 100,
+    verbose = TRUE
+  )
+
+  saveRDS(
+    transfer.anchors,
+    file = anchor.path
+  )
+}
+```
+
+```{r summarize-transfer-anchors}
+# The AnchorSet stores one row for each identified anchor pair
+number.of.anchors <- nrow(
+  slot(
+    transfer.anchors,
+    "anchors"
+  )
+)
+
+anchor.summary <- data.frame(
+  ReferenceCells = ncol(pbmc.reference),
+  QueryCells = ncol(pbmc.query),
+  SharedMappingFeatures = length(
+    shared.mapping.features
+  ),
+  ReferenceDimensions = length(
+    reference.dims
+  ),
+  TransferAnchors = number.of.anchors
+)
+
+anchor.summary
+transfer.anchors
+```
 
 # 6. Transfer Cell-type Labels
 

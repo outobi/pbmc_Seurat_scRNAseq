@@ -204,8 +204,97 @@ pbmc.reference
 colnames(pbmc.reference[[]])
 ```
 
-
 # 4. Check Reference–Query Compatibility
+Reference mapping requires compatible gene identifiers and the expected reference reductions and annotation fields. The query and reference do not need to contain exactly the same genes, but anchor identification can only use features present in both objects.
+
+```{r check-reference-query-compatibility}
+# Gene sets available in the query and reference
+query.genes <- rownames(
+  pbmc.query[["RNA"]]
+)
+
+reference.genes <- rownames(
+  pbmc.reference[["refAssay"]]
+)
+
+# Features used to construct the reference dimensional reduction
+mapping.features <- rownames(
+  Loadings(pbmc.reference[["refDR"]])
+)
+
+shared.mapping.features <- intersect(
+  query.genes,
+  mapping.features
+)
+
+compatibility.summary <- data.frame(
+  QueryAssay = DefaultAssay(pbmc.query),
+  ReferenceAssay = DefaultAssay(pbmc.reference),
+  QueryGenes = length(query.genes),
+  ReferenceGenes = length(reference.genes),
+  MappingFeatures = length(mapping.features),
+  SharedMappingFeatures = length(shared.mapping.features),
+  SharedMappingPercent = round(
+    100 * length(shared.mapping.features) /
+      length(mapping.features),
+    1
+  ),
+  ReferenceDimensions = ncol(
+    pbmc.reference[["refDR"]]
+  )
+)
+
+compatibility.summary
+```
+
+```{r validate-reference-structure}
+# Components required for reference mapping
+required.reductions <- c(
+  "refDR",
+  "refUMAP"
+)
+
+required.annotations <- c(
+  "celltype.l1",
+  "celltype.l2",
+  "celltype.l3"
+)
+
+missing.reductions <- setdiff(
+  required.reductions,
+  Reductions(pbmc.reference)
+)
+
+missing.annotations <- setdiff(
+  required.annotations,
+  colnames(pbmc.reference[[]])
+)
+
+if (length(shared.mapping.features) == 0) {
+  stop("No shared mapping features were found.")
+}
+
+if (length(missing.reductions) > 0) {
+  stop(
+    "Missing reference reductions: ",
+    paste(missing.reductions, collapse = ", ")
+  )
+}
+
+if (length(missing.annotations) > 0) {
+  stop(
+    "Missing reference annotations: ",
+    paste(missing.annotations, collapse = ", ")
+  )
+}
+
+cat(
+  "Reference/query compatibility checks passed.\n",
+  "Shared mapping features:",
+  length(shared.mapping.features),
+  "\n"
+)
+```
 
 # 5. Identify Reference–Query Anchors
 

@@ -500,6 +500,69 @@ table(pbmc.query$predicted.celltype.l2)
 ```
 
 # 7. Visualize Transferred Labels
+The transferred annotations are displayed on the UMAP calculated independently in the core PBMC3K workflow. Therefore, the coordinates represent the query dataset's own unsupervised structure; only the cell-type labels were transferred from the external reference.
+
+## 7.1 Manual Annotation and Broad Transferred Labels
+
+```{r visualize-manual-and-l1-labels, fig.width=14, fig.height=6}
+manual.annotation.plot <- DimPlot(
+  object = pbmc.query,
+  reduction = "umap",
+  group.by = "manual_celltype",
+  label = TRUE,
+  repel = TRUE,
+  pt.size = 0.5
+) +
+  NoLegend() +
+  ggtitle("Manual marker-based annotation")
+
+transferred.l1.plot <- DimPlot(
+  object = pbmc.query,
+  reduction = "umap",
+  group.by = "predicted.celltype.l1",
+  label = TRUE,
+  repel = TRUE,
+  pt.size = 0.5
+) +
+  NoLegend() +
+  ggtitle("Transferred labels: level 1")
+
+manual.annotation.plot + transferred.l1.plot
+```
+
+The first plot shows the cluster-level manual annotations from workflow 01. The second shows broad reference-based labels predicted independently for individual query cells.
+
+## 7.2 Intermediate and Detailed Transferred Labels
+
+```{r visualize-l2-and-l3-labels, fig.width=14, fig.height=10}
+transferred.l2.plot <- DimPlot(
+  object = pbmc.query,
+  reduction = "umap",
+  group.by = "predicted.celltype.l2",
+  label = FALSE,
+  pt.size = 0.5
+) +
+  ggtitle("Transferred labels: level 2") +
+  theme(
+    legend.text = element_text(size = 8)
+  )
+
+transferred.l3.plot <- DimPlot(
+  object = pbmc.query,
+  reduction = "umap",
+  group.by = "predicted.celltype.l3",
+  label = FALSE,
+  pt.size = 0.5
+) +
+  ggtitle("Transferred labels: level 3") +
+  theme(
+    legend.text = element_text(size = 7)
+  )
+
+transferred.l2.plot / transferred.l3.plot
+```
+
+Levels 2 and 3 provide progressively finer annotations. Their legends are retained rather than placing every subtype name directly on the UMAP, which would make the visualization difficult to read.
 
 # 8. Evaluate Prediction Confidence
 

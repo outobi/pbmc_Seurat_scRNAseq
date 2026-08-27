@@ -1,8 +1,8 @@
-# Annotated PBMC3K Analysis and Label Transfer with Seurat V5
+# Annotated PBMC3K Analysis, Label Transfer, and Cell–Cell Communication with Seurat V5
 
 This repository reproduces and annotates the [official Seurat PBMC3K guided clustering tutorial](https://satijalab.org/seurat/articles/pbmc3k_tutorial), with additional explanations, visualizations, and extensions for learning and reproducibility.
 
-The core analysis follows the established Seurat tutorial workflow rather than presenting an independently developed or novel pipeline. The repository’s added contributions are detailed educational commentary, explicit input/output descriptions, expanded visualizations, reproducible organization, and a separate reference-based label-transfer extension.
+The core analysis follows the established Seurat tutorial workflow rather than presenting an independently developed or novel pipeline. The repository’s added contributions are detailed educational commentary, explicit input/output descriptions, expanded visualizations, reproducible organization, a reference-based label-transfer extension, and an exploratory cell–cell communication extension.
 
 ## Workflow organization
 
@@ -44,12 +44,31 @@ This document extends the core tutorial workflow using the external Azimuth Huma
 
 The query’s original PBMC3K analysis remains LogNormalized. `FindTransferAnchors()` uses `normalization.method = "SCT"` because the external Azimuth reference was constructed using SCT normalization; this does not replace the query’s original core workflow.
 
+### 03 — Exploratory cell–cell communication extension
+
+File: `03_cell-cell_interaction_workflow.Rmd`
+
+This document uses CellChat to infer potential ligand–receptor communication among broad reference-transferred PBMC populations. It includes:
+
+- Transparent cell-group definition and minimum-size filtering
+- Curated human ligand–receptor database selection
+- Overexpressed signaling-gene and interaction identification
+- Sender–receiver communication-probability inference
+- Interaction-count and aggregate-strength networks
+- Pathway-level summaries and ligand–receptor bubble plots
+- Sender and receiver activity summaries
+- Expression-based plausibility checks for a reproducibly selected pathway
+- Reusable CellChat object and lightweight result tables
+
+These results describe expression-supported communication potential. They do not demonstrate physical cell contact, protein activity, causal signaling, or differential communication between biological conditions.
+
 ## Repository structure
 
 ```text
 pbmc_Seurat_scRNAseq/
 ├── 01_core_seurat_workflow.Rmd
 ├── 02_label_transfer_workflow.Rmd
+├── 03_cell-cell_interaction_workflow.Rmd
 ├── README.md
 ├── .gitignore
 └── hg19/
@@ -76,6 +95,7 @@ The completed workflow was tested with:
 - Seurat 5.4.0
 - SeuratObject 5.3.0
 - Azimuth 0.5.1
+- CellChat 2.2.0.9001
 - dplyr 1.1.4
 - ggplot2 4.0.1
 - patchwork 1.3.2
@@ -89,6 +109,13 @@ library(dplyr)
 library(ggplot2)
 library(patchwork)
 library(Azimuth)
+library(CellChat)
+```
+
+CellChat can be installed from its maintained GitHub repository:
+
+```r
+remotes::install_github("jinworks/CellChat")
 ```
 
 ## Running the analysis
@@ -106,7 +133,9 @@ Run the workflows in order:
 2. Confirm that `objects/pbmc3k_core.rds` was generated.
 3. Open and knit `02_label_transfer_workflow.Rmd`.
 4. The second workflow downloads and validates the external Azimuth PBMC reference when required.
-5. Review the generated HTML report and local outputs.
+5. Confirm that `objects/pbmc3k_label_transfer_complete.rds` was generated.
+6. Open and knit `03_cell-cell_interaction_workflow.Rmd`.
+7. Review the generated HTML reports and local outputs.
 
 The PBMC3K 10X files required by workflow 01 are stored in `hg19/`.
 
@@ -163,6 +192,16 @@ Most disagreements involved T-cell annotation:
 
 Prediction confidence was lower among discordant cells, but disagreement was not automatically interpreted as error. Possible explanations include within-cluster heterogeneity, closely related immune-cell states, annotation-resolution differences, limited transcript detection, and reference–query differences.
 
+## Cell–cell communication results
+
+Workflow 03 analyzed 2,634 cells across eight broad PBMC populations after excluding one four-cell group that did not meet the prespecified minimum of 10 cells. CellChat inferred:
+
+- Significant sender–receiver ligand–receptor rows: 364
+- Signaling pathways: 15
+- Highest-ranked pathways by summed communication probability: MHC-I, CD99, MHC-II, MIF, and GALECTIN
+
+The network is strongly influenced by MHC-I interactions involving CD8 receptors. These results are method-specific hypotheses from one non-spatial sample and are not evidence that the inferred signaling events occurred in vivo.
+
 ## Generated outputs
 
 Workflow 02 creates:
@@ -172,6 +211,15 @@ objects/pbmc3k_label_transfer_complete.rds
 results/pbmc3k_cell_annotations.csv
 results/pbmc3k_label_transfer_summaries.rds
 results/*.csv
+```
+
+Workflow 03 creates:
+
+```text
+objects/pbmc3k_cellchat.rds
+results/pbmc3k_cellchat_interactions.csv
+results/pbmc3k_cellchat_pathways.csv
+results/pbmc3k_cellchat_sender_receiver.csv
 ```
 
 The final Seurat object contains:
@@ -208,12 +256,15 @@ Workflow 02 uses the versioned Azimuth Human PBMC reference associated with Hao 
 - The 0.75 confidence threshold used in the workflow is a descriptive screening threshold, not a validated exclusion criterion.
 - Canonical-marker plots for discordant cells are qualitative diagnostics, not independent validation.
 - Fine-resolution level-3 predictions should be interpreted more cautiously than broad level-1 predictions.
+- CellChat edges are expression-supported hypotheses rather than measurements of physical communication.
+- PBMC3K has no spatial information, condition contrast, or biological replicates for communication analysis.
+- Small DC and Platelet populations should be interpreted more cautiously than abundant lymphoid and myeloid populations.
 
 ## Acknowledgments
 
 The core workflow is based on the [official Seurat PBMC3K guided clustering tutorial](https://satijalab.org/seurat/articles/pbmc3k_tutorial). This repository reproduces and annotates that tutorial and does not claim independent development of its core pipeline.
 
-The label-transfer extension uses Seurat and the Azimuth Human PBMC reference.
+The label-transfer extension uses Seurat and the Azimuth Human PBMC reference. The communication extension uses CellChat and its curated human ligand–receptor database.
 
 ## References
 
@@ -224,3 +275,5 @@ The label-transfer extension uses Seurat and the Azimuth Human PBMC reference.
 3. Stuart T, Butler A, Hoffman P, et al. Comprehensive Integration of Single-Cell Data. *Cell* 177, 1888–1902.e21 (2019). https://doi.org/10.1016/j.cell.2019.05.031
 
 4. 10X Genomics PBMC dataset and the official Seurat PBMC3K tutorial.
+
+5. Jin S, Guerrero-Juarez CF, Zhang L, et al. Inference and analysis of cell–cell communication using CellChat. *Nature Communications* 12, 1088 (2021). https://doi.org/10.1038/s41467-021-21246-9
